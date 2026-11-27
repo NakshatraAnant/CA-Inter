@@ -1,0 +1,68 @@
+/* App shell: persistent sidebar + topbar + workspace */
+.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; }
+.sidebar {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--bg-2);
+  border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 40;
+}
+.brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
+.brand-mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(145deg, #e8c766, #a5821f); color: #141414; font-weight: 800; font-size: 14px; letter-spacing: -0.03em; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+.brand-name { font-weight: 750; letter-spacing: 0.08em; font-size: 13.5px; }
+.brand-sub { color: var(--muted); font-size: 11px; letter-spacing: 0.02em; }
+.nav { padding: 6px 10px 16px; display: flex; flex-direction: column; gap: 1px; }
+.nav-label { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .12em; padding: 14px 10px 6px; font-weight: 600; }
+.nav a {
+  display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px; color: var(--text-2);
+  font-weight: 500; font-size: 13.5px; transition: background .15s, color .15s;
+}
+.nav a svg { width: 17px; height: 17px; stroke-width: 1.8; color: var(--muted); flex: none; }
+.nav a:hover { background: var(--surface); color: var(--text); }
+.nav a.active { background: var(--surface-2); color: var(--text); box-shadow: inset 2px 0 0 var(--gold); }
+.nav a.active svg { color: var(--gold); }
+.nav .badge { margin-left: auto; }
+.sidebar-foot { margin-top: auto; padding: 12px 16px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; display: grid; gap: 8px; }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  position: sticky; top: 0; z-index: 30; height: var(--topbar-h); display: flex; align-items: center; gap: 12px;
+  padding: 0 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.topbar .crumbs { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.topbar .crumbs a:hover { color: var(--text); }
+.topbar .crumbs .sep { color: var(--faint); }
+.topbar .crumbs b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.search-trigger {
+  display: flex; align-items: center; gap: 10px; min-width: 260px; height: 36px; padding: 0 12px; border-radius: 9px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 13px;
+}
+.search-trigger:hover { border-color: var(--border-strong); color: var(--text-2); }
+.search-trigger kbd { margin-left: auto; }
+.menu-btn { display: none; }
+.view { padding: 28px 32px 64px; max-width: 1440px; width: 100%; margin: 0 auto; }
+.view.wide { max-width: none; }
+.view.flush { padding: 0; max-width: none; }
+
+.page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+.page-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.page-head .sub { color: var(--muted); margin-top: 4px; max-width: 760px; }
+.page-head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.eyebrow { color: var(--gold); font-size: 11px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 6px; }
+
+.grid { display: grid; gap: 16px; }
+.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row.nowrap { flex-wrap: nowrap; }
+.spacer { flex: 1; }
+.mt-1 { margin-top: 8px; } .mt-2 { margin-top: 16px; } .mt-3 { margin-top: 24px; } .mt-4 { margin-top: 32px; }
+
+/* focus mode hides chrome */
+body.focus-mode .sidebar, body.focus-mode .topbar { display: none; }
+body.focus-mode .app { grid-template-columns: 1fr; }
+.scrim { display: none; }

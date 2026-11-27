@@ -1,0 +1,11 @@
+{
+  "name": "CA MASTERY",
+  "short_name": "CA MASTERY",
+  "description": "Local-first CA Intermediate (January 2027) learning management system",
+  "start_url": "../index.html#/dashboard",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#0a101d",
+  "theme_color": "#0a101d",
+  "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
