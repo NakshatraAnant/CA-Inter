@@ -11,6 +11,7 @@ import { navigate } from '../app/router.js';
 export async function render({ query }) {
   const v = mount({ crumbs: [{ label: 'Mistake Intelligence' }] });
   const all = (await user.mistakes()).sort((a, b) => (b.id || 0) - (a.id || 0));
+  const attemptsBy = {}; for (const a of await user.attempts()) if (a.questionId) (attemptsBy[a.questionId] ||= []).push(a);
   const t = today();
   const fw = academic.getReferences().frameworks;
   v.append(h('div', { class: 'page-head' }, h('div', {}, h('div', { class: 'eyebrow' }, 'Error intelligence'), h('h1', {}, 'Mistake Intelligence'), h('div', { class: 'sub' }, `${fw.G1?.errorTypesText || ''} Mistakes are never erased: a later correct answer marks them resolved and keeps the full history.`)),
@@ -39,6 +40,7 @@ export async function render({ query }) {
       h('div', { style: { flex: '1 1 360px', minWidth: 0 } }, h('div', { class: 'row' }, badge(m.status, m.status === 'open' ? (m.retestDate <= t ? 'bad' : 'warn') : 'ok'), cat ? badge(cat.name, 'outline') : badge('uncategorised', 'outline'), h('span', { class: 'mono small', style: { color: 'var(--gold-2)' } }, m.questionId), m.source === 'mock' ? badge('mock', 'info') : null),
         h('div', { style: { fontWeight: 600, margin: '6px 0 4px' } }, m.snapshot?.title || m.questionId),
         h('dl', { class: 'kv small' }, h('dt', {}, 'Logged'), h('dd', {}, fmtKey(m.at)), h('dt', {}, 'Your response'), h('dd', {}, m.response || '—'), h('dt', {}, 'Correct response'), h('dd', {}, m.correctResponse || '—'), m.concept ? [h('dt', {}, 'Correct concept'), h('dd', {}, m.concept)] : null, m.correctiveAction ? [h('dt', {}, 'Corrective action'), h('dd', {}, m.correctiveAction)] : null,
+          h('dt', {}, 'Previous attempts'), h('dd', {}, (() => { const l = attemptsBy[m.questionId] || []; return l.length ? `${l.length} — ${l.filter(a => a.correct === true || (a.correct == null && a.maxMarks && a.marksAwarded >= a.maxMarks / 2)).length} correct/passed, latest ${new Date(Math.max(...l.map(a => a.at))).toLocaleDateString()}` : (m.source === 'mock' ? 'Mock item' : 'none recorded'); })()),
           h('dt', {}, 'Retest'), h('dd', {}, m.status === 'resolved' ? `Resolved ${fmtKey(m.resolvedAt)}` : `${fmtKey(m.retestDate)}${m.retestDate <= t ? ' — due' : ''}`), m.retests?.length ? [h('dt', {}, 'Retest history'), h('dd', {}, m.retests.map(r => `${fmtKey(r.date)}: ${r.correct ? '✓' : '✗'}`).join(' · '))] : null)),
       h('div', { class: 'stack', style: { gap: '6px' } }, q ? btn('Retest now', { icon: 'rotate-ccw', cls: 'sm primary', onClick: () => navigate(`/question/${q.id}`) }) : null, q ? btn('Original concept', { icon: 'book-open', cls: 'sm', onClick: () => navigate(`/read/${q.chapterId}?s=${q.sectionId}`) }) : m.mockId ? btn('Mock paper', { icon: 'file-clock', cls: 'sm', onClick: () => navigate(`/mock/${m.mockId}`) }) : null,
         q ? btn('Corrective questions', { icon: 'list-checks', cls: 'sm', onClick: () => navigate(`/questions?chapter=${q.chapterId}&status=unattempted`) }) : null,

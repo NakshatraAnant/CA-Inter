@@ -77,11 +77,27 @@ function todayCard(s, goals) {
   }
   const goalRow = (label, val, target, unit = '') => h('div', {}, h('div', { class: 'row small' }, h('span', { class: 'muted' }, label), h('span', { class: 'spacer' }), h('span', { class: 'num' }, `${val}${unit} / ${target}${unit}`)), bar(target ? val / target * 100 : 0, val >= target ? 'ok' : ''));
   const revToday = s.revHistory.filter(x => x.date === s.t).length;
+  const chToday = [...s.progress.values()].filter(p => p.doneToday > 0).length;
   body.append(h('div', { class: 'divider' }), h('div', { class: 'stack', style: { gap: '8px' } },
-    goalRow('Study time', Math.round(s.todaySec / 60), goals.minutes, 'm'), goalRow('Questions', s.todayAttempts.length, goals.questions), goalRow('Revisions', revToday, goals.revisions)),
+    goalRow('Study time', Math.round(s.todaySec / 60), goals.minutes, 'm'), goalRow('Chapters worked on (sections completed)', chToday, goals.chapters), goalRow('Questions', s.todayAttempts.length, goals.questions), goalRow('Revisions', revToday, goals.revisions)),
+    upcomingTests(s),
     h('div', { class: 'row small' }, s.revDue.length ? h('a', { href: '#/revision', class: 'badge gold' }, `${s.revDue.length} revision${s.revDue.length > 1 ? 's' : ''} due`) : h('span', { class: 'muted' }, 'No revisions due'), s.retestDue.length ? h('a', { href: '#/mistakes', class: 'badge bad' }, `${s.retestDue.length} mistake retest${s.retestDue.length > 1 ? 's' : ''} due`) : null,
       s.allExams.some(e => e.status === 'in-progress') ? h('a', { href: '#/mocks', class: 'badge info' }, 'Mock in progress') : null, s.quizzes.some(q => q.status === 'in-progress') ? h('a', { href: '#/quiz', class: 'badge info' }, 'Quiz in progress') : null));
   return card("Today's learning", body, { hint: 'From the source study plans', right: h('a', { href: '#/settings', class: 'small muted' }, 'Goals →') });
+}
+
+// Upcoming tests: unfinished quizzes/mocks first, then the next unsat mock of each paper in the source's
+// difficulty order (diagnostic → ICAI level → challenging), as the source's mock strategy recommends.
+function upcomingTests(s) {
+  const items = [];
+  for (const e of s.allExams.filter(x => x.status === 'in-progress')) items.push(h('a', { class: 'list-item', href: `#/exam/${e.id}` }, icon('timer'), h('div', { class: 'grow' }, h('div', { class: 't' }, e.title), h('div', { class: 's' }, 'Mock in progress — resume')), h('span', { class: 'badge info' }, 'Resume')));
+  for (const q of s.quizzes.filter(x => x.status === 'in-progress').slice(0, 2)) items.push(h('a', { class: 'list-item', href: `#/quiz/${q.id}` }, icon('timer-reset'), h('div', { class: 'grow' }, h('div', { class: 't' }, q.title), h('div', { class: 's' }, `${Object.keys(q.answers).length}/${q.items.length} answered`)), h('span', { class: 'badge info' }, 'Resume')));
+  const sat = new Set(s.allExams.filter(e => e.status === 'submitted').map(e => e.mockId));
+  for (const p of academic.allPapers()) {
+    const next = academic.allMocks().filter(m => m.paper === p.id).find(m => !sat.has(m.id));
+    if (next) items.push(h('a', { class: 'list-item', href: `#/mock/${next.id}` }, icon('file-clock'), h('div', { class: 'grow' }, h('div', { class: 't' }, `Mock ${next.code} — ${p.short}`), h('div', { class: 's' }, next.level || 'AI-created practice paper')), h('span', { class: `badge ${p.group === 'G1' ? 'g1' : 'g2'}` }, `P${p.no}`)));
+  }
+  return h('div', {}, h('div', { class: 'divider' }), h('div', { class: 'label-sm', style: { marginBottom: '4px' } }, 'Upcoming tests'), items.length ? h('div', { class: 'list' }, items.slice(0, 6)) : h('div', { class: 'small muted' }, 'All 12 mock papers sat — use “Sit again” in the Mock Centre.'));
 }
 
 function onboarding() {

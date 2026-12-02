@@ -5,6 +5,7 @@ import { renderNodes } from './content.js';
 import * as user from '../services/user.js';
 import { CATEGORIES } from '../engines/mistake-engine.js';
 import { navigate } from '../app/router.js';
+import { getKeywords } from '../services/academic.js';
 
 export const TYPE_LABEL = { mcq: 'MCQ', numerical: 'Numerical', descriptive: 'Descriptive', short: 'Short answer', case: 'Case-based' };
 export function provenanceBadge(q) {
@@ -53,9 +54,9 @@ export function questionCard(q, opts = {}) {
       if (answered || !choice) return; answered = true;
       const correct = [].concat(q.answer).includes(choice) && [].concat(q.answer).length === 1 ? choice === [].concat(q.answer)[0] : false;
       buttons.forEach((b, i) => { const k = q.options[i].key; b.disabled = true; if ([].concat(q.answer).includes(k)) b.classList.add('correct'); else if (k === choice) b.classList.add('wrong'); });
-      const rec = await user.recordAttempt({ questionId: q.id, kind, choice, correct, marksAwarded: correct ? (q.marks ?? 1) : 0, maxMarks: q.marks ?? 1, timeSec: elapsed(), independent: !solutionSeen });
+      const rec = await user.recordAttempt({ questionId: q.id, kind, choice, correct, marksAwarded: correct ? (q.marks ?? 1) : 0, maxMarks: q.marks ?? 1, timeSec: elapsed(), independent: !solutionSeen && !opts.retry });
       resultSlot.replaceChildren(h('div', { class: `result-line ${correct ? 'ok' : 'bad'}` }, icon(correct ? 'circle-check' : 'circle-x'), correct ? 'Correct' : `Incorrect — the source answer key is (${[].concat(q.answer).join(', ')})`, h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, `${elapsed()}s`)));
-      revealSolution(); checkBtn.remove(); showBtn.remove();
+      revealSolution(); checkBtn.remove(); showBtn.remove(); foot.prepend(retryBtn());
       if (!correct) resultSlot.appendChild(mistakePrompt(q, { response: `(${choice})`, correctResponse: `(${[].concat(q.answer).join(', ')})`, attemptId: rec.id, source: kind }));
       refreshIcons(card); opts.onDone?.({ correct, rec });
     } });
@@ -70,24 +71,34 @@ export function questionCard(q, opts = {}) {
     const marksIn = h('input', { class: 'input', type: 'number', min: 0, max, step: 0.5, value: '', style: { width: '110px' }, 'aria-label': 'Marks awarded' });
     const rub = { presentation: 'Presentation / ICAI format followed', keywords: 'ICAI keywords used', structure: 'Working notes or provision–analysis–conclusion structure', conclusion: 'Clear final answer / conclusion' };
     const checks = Object.fromEntries(Object.keys(rub).map(k => [k, h('input', { type: 'checkbox' })]));
+    // Missing-keyword identification: the chapter's own "ICAI KEYWORDS" boxes from the source.
+    const kwSeen = new Set();
+    const kwTerms = getKeywords().filter(k => k.kind === 'callout' && k.chapterTitle === q.chapterTitle).flatMap(k => k.terms).filter(t => t.length < 90 && !kwSeen.has(t.toLowerCase()) && kwSeen.add(t.toLowerCase())).slice(0, 24);
+    const kwChecks = kwTerms.map(t => ({ t, el: h('input', { type: 'checkbox' }) }));
+    const autoTick = () => { const ans = ta.value.toLowerCase(); for (const k of kwChecks) if (ans && ans.includes(k.t.toLowerCase().replace(/[“”"]/g, '').slice(0, 40))) k.el.checked = true; };
     assess.append(
       h('div', { class: 'row' }, h('b', {}, 'Self-assessment'), h('span', { class: 'small muted' }, 'Compare your answer with the model solution and the marking notes in it. This is an honest self-check, not an automatic grade.')),
       h('div', { class: 'row' }, h('label', { class: 'label-sm' }, `Marks you would award (out of ${max}${q.marks == null ? ', marks not stated in source' : ''})`), marksIn),
       h('div', { class: 'row' }, ...Object.entries(rub).map(([k, t]) => h('label', { class: 'check' }, checks[k], t))),
+      kwChecks.length ? h('div', { class: 'stack', style: { gap: '6px' } }, h('div', { class: 'small muted' }, `Tick the ICAI keywords (from this chapter’s source keyword boxes) your answer actually used — words found in your typed answer are pre-ticked:`), h('div', { class: 'row', style: { gap: '6px 14px' } }, kwChecks.map(k => h('label', { class: 'check', style: { fontSize: '12.5px' } }, k.el, k.t)))) : null,
       h('div', { class: 'row' }, btn('Save self-assessment', { icon: 'save', cls: 'primary sm', onClick: async () => {
         const m = parseFloat(marksIn.value); if (isNaN(m) || m < 0 || m > max) { toast(`Enter marks between 0 and ${max}`, 'warn'); marksIn.focus(); return; }
         const rubric = Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, c.checked]));
-        const rec = await user.recordAttempt({ questionId: q.id, kind, response: ta.value.slice(0, 20000), correct: null, marksAwarded: m, maxMarks: max, timeSec: elapsed(), independent: !preSeen, rubric });
-        assess.replaceChildren(h('div', { class: `result-line ${m >= max * 0.5 ? 'ok' : 'bad'}` }, icon(m >= max * 0.5 ? 'circle-check' : 'circle-alert'), `Saved: ${m} / ${max} (self-assessed)`, h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, `${elapsed()}s`)));
+        const used = kwChecks.filter(k => k.el.checked).map(k => k.t); const missing = kwChecks.filter(k => !k.el.checked).map(k => k.t);
+        const rec = await user.recordAttempt({ questionId: q.id, kind, response: ta.value.slice(0, 20000), correct: null, marksAwarded: m, maxMarks: max, timeSec: elapsed(), independent: !preSeen && !opts.retry, rubric, keywordCoverage: kwChecks.length ? used.length / kwChecks.length : null, keywordsUsed: used, keywordsMissing: missing });
+        assess.replaceChildren(h('div', { class: `result-line ${m >= max * 0.5 ? 'ok' : 'bad'}` }, icon(m >= max * 0.5 ? 'circle-check' : 'circle-alert'), `Saved: ${m} / ${max} (self-assessed)`, h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, `${elapsed()}s`)),
+          kwChecks.length ? h('div', { class: 'small' }, h('b', {}, `Keyword coverage ${used.length}/${kwChecks.length}. `), missing.length ? h('span', {}, 'Missing: ', missing.map(t => h('span', { class: 'kw-chip', style: { marginRight: '4px', display: 'inline-block', marginBottom: '4px' } }, t))) : 'All chapter keywords used.') : null, h('div', {}, retryBtn()));
         if (m < max * 0.5) assess.appendChild(mistakePrompt(q, { response: ta.value.slice(0, 500) || '(answer on paper)', correctResponse: 'See model solution', attemptId: rec.id, source: kind }));
         refreshIcons(assess); opts.onDone?.({ marks: m, rec });
       } })));
     let preSeen = false;
-    const reveal = btn('Reveal model solution & self-assess', { icon: 'eye', cls: 'primary sm', onClick: () => { preSeen = !started; revealSolution(); assess.hidden = false; reveal.remove(); peek.remove(); refreshIcons(assess); marksIn.focus(); } });
+    const reveal = btn('Reveal model solution & self-assess', { icon: 'eye', cls: 'primary sm', onClick: () => { preSeen = !started; autoTick(); revealSolution(); assess.hidden = false; reveal.remove(); peek.remove(); refreshIcons(assess); marksIn.focus(); } });
     const peek = btn('I need a hint — show solution', { icon: 'life-buoy', cls: 'ghost sm', onClick: () => { preSeen = true; revealSolution(); assess.hidden = false; reveal.remove(); peek.remove(); refreshIcons(assess); } });
     foot.append(reveal, peek, h('span', { class: 'small muted' }, 'Self-assessed against the source model solution'));
   }
   if (opts.startOpen) revealSolution();
+  // Retry: a fresh card; later attempts are recorded as not hint-free because the solution has been seen.
+  function retryBtn() { return btn('Try again', { icon: 'rotate-ccw', cls: 'sm ghost', title: 'Attempt this question again (recorded as a new attempt)', onClick: () => { const fresh = questionCard(q, { ...opts, retry: true, startOpen: false }); card.replaceWith(fresh); refreshIcons(fresh); fresh.querySelector('.opt, textarea')?.focus(); } }); }
   return card;
 }
 

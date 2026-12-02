@@ -13,7 +13,7 @@ import { navigate } from '../app/router.js';
 
 export async function render({ query }) {
   const v = mount({ crumbs: [{ label: 'Performance Analytics' }] });
-  const s = await collect(); const p = palette(); const t = today();
+  const s = await collect(); const p = palette(); const t = today(); const focus = await (await import('../services/user.js')).focusLog();
   const th = getSettings().heatThresholds;
   v.append(h('div', { class: 'page-head' }, h('div', {}, h('div', { class: 'eyebrow' }, 'Measure'), h('h1', {}, 'Performance Analytics'), h('div', { class: 'sub' }, 'Built only from your recorded study time, attempts, recalls, mocks and mastery evidence. Thresholds are configurable and do not predict ICAI results.'))));
   if (s.isNew) v.append(h('div', { class: 'card', style: { marginBottom: '16px' } }, empty('chart-column-big', 'Analytics will appear as you study', 'Study time, accuracy, revision and mock trends are drawn from your own activity — nothing is pre-filled.', btn('Start learning', { cls: 'primary', onClick: () => navigate('/groups') }))));
@@ -59,7 +59,7 @@ export async function render({ query }) {
     card('Mastery distribution', chart('doughnut', { labels: md.map(([l]) => `L${l} ${LEVEL_LABELS.G1[l]}`), datasets: [{ data: md.map(([, n]) => n), backgroundColor: [p.muted, p.info, p.memory, p.warn, p.gold, p.ok] }] }, {}, { cls: 'sm' })),
     card('Revision completion (30 days)', chart('bar', { labels: revDone.labels.map(k => k.slice(5)), datasets: [{ label: 'Recalls', data: revDone.values, backgroundColor: p.info, borderRadius: 4 }] }, {}, { cls: 'sm' })),
     card('Attempt frequency', chart('bar', { labels: Object.keys(freqDist).sort(), datasets: [{ label: 'Questions attempted n times', data: Object.keys(freqDist).sort().map(k => freqDist[k]), backgroundColor: p.g1, borderRadius: 4 }] }, {}, { cls: 'sm' }))));
-  v.append(h('div', { class: 'grid cols-2 mt-3' }, card('Question statistics', h('dl', { class: 'kv' }, h('dt', {}, 'Average time per attempt'), h('dd', {}, avgTime ? fmtDuration(avgTime) : '—'), h('dt', {}, 'Repeated errors (≥2 wrong)'), h('dd', {}, s.frequentWrong.length), h('dt', {}, 'Self-assessed answers'), h('dd', {}, `${s.descriptiveN} · average ${pct(s.descPct)}`), h('dt', {}, 'Open mistakes'), h('dd', {}, s.openMistakes.length))),
+  v.append(h('div', { class: 'grid cols-2 mt-3' }, card('Question statistics', h('dl', { class: 'kv' }, h('dt', {}, 'Average time per attempt'), h('dd', {}, avgTime ? fmtDuration(avgTime) : '—'), h('dt', {}, 'Repeated errors (≥2 wrong)'), h('dd', {}, s.frequentWrong.length), h('dt', {}, 'Self-assessed answers'), h('dd', {}, `${s.descriptiveN} · average ${pct(s.descPct)}`), h('dt', {}, 'Focus sessions'), h('dd', {}, focus.length ? `${focus.filter(f => f.completed).length} completed · ${focus.reduce((a, f) => a + f.actualMin, 0)} focused minutes` : 'None yet — start one from the timer in the top bar'), h('dt', {}, 'Open mistakes'), h('dd', {}, s.openMistakes.length))),
     card('Repeated errors', s.frequentWrong.length ? h('div', { class: 'list' }, s.frequentWrong.map(x => h('a', { class: 'list-item', href: `#/question/${x.id}` }, badge(`${x.wrongN}×`, 'bad'), h('div', { class: 'grow t' }, `${x.id} — ${x.q.title}`)))) : h('p', { class: 'muted small' }, 'No question answered incorrectly more than once.'))));
   finish();
 }

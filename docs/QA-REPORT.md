@@ -1,4 +1,19 @@
-# CA MASTERY: quality assurance report (26 Nov 2026)
+# CA MASTERY: quality assurance report (26 Nov 2026, re-verified 2 Dec 2026)
+
+## Re-verification on 2 Dec 2026 (after adding the remaining features)
+
+- **New features checked in the browser:**
+  - **Try again** on MCQ and descriptive cards: the retry is saved as a new attempt with `independent = false`.
+  - **ICAI keyword identification** (AA-01-03): 12 chapter keywords listed, 3 auto-detected from the typed answer, coverage 0.25 stored and averaged into the writing evidence.
+  - **Focus-session timer**: a 25-minute session counted down, was ended early and was logged; Analytics shows it.
+  - **Dashboard**: the chapters goal and **upcoming tests** (the next unsat mock for each of the 6 papers).
+  - **Mistake records** show previous attempts on the same question.
+- **Automated tests:** 23 passed, 0 failed. Rebuilding the data from the DOCX files gives byte-identical questions, mocks, concepts, formulas and search files.
+- **Smoke test:** 35 routes and all 143 chapters/guides opened with 0 JavaScript errors.
+- **Journeys A–F:** all pass on the live app. E: a new tab resumed FM-07 section s3 at the saved scroll position.
+- **Offline:** with the server stopped (connection refused), a hard reload ran from the service worker (213 cached files). Dashboard, reader, question, mock, formulas, analytics and search all worked with 0 errors.
+- **Docs:** the README committed on 27 Nov had been truncated by a bad edit; it has been restored in full.
+- Test data created during verification was cleared afterwards.
 
 ## 1. Automated tests: `npm test` (node:test)
 

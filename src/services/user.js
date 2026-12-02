@@ -2,7 +2,7 @@
 // Everything here is the student's own data; academic content is never modified.
 import * as db from '../database/db.js';
 import { emit } from '../app/state.js';
-import { today, addDays } from '../engines/dates.js';
+import { today, addDays, dateKey } from '../engines/dates.js';
 import * as rev from '../engines/revision-engine.js';
 import * as mastery from '../engines/mastery-engine.js';
 import { newMistake, applyRetest } from '../engines/mistake-engine.js';
@@ -30,7 +30,8 @@ export async function chapterProgress(chapterId) {
 }
 export async function allProgress() {
   const rows = await db.getAll('progress'); const by = new Map();
-  for (const r of rows) { const x = by.get(r.chapterId) || { done: 0, seen: 0, lastAt: 0 }; x.seen++; if (r.done) x.done++; x.lastAt = Math.max(x.lastAt, r.lastAt || 0); by.set(r.chapterId, x); }
+  const t = today();
+  for (const r of rows) { const x = by.get(r.chapterId) || { done: 0, seen: 0, lastAt: 0, doneToday: 0 }; x.seen++; if (r.done) x.done++; if (r.done && r.doneAt && dateKey(r.doneAt) === t) x.doneToday++; x.lastAt = Math.max(x.lastAt, r.lastAt || 0); by.set(r.chapterId, x); }
   return by;
 }
 export async function setLastPosition(pos) { await db.put('settings', { key: 'x:lastPosition', value: { ...pos, at: Date.now() } }); }
@@ -49,7 +50,14 @@ export async function recordAttempt(a) {
   if (topic && ratio != null) {
     if (a.kind === 'checkpoint' || a.kind === 'recall') ev.push({ dimension: 'concept', score: ratio });
     else ev.push({ dimension: 'solving', score: ratio, independent: !!a.independent });
-    if (a.rubric) { const keys = Object.keys(a.rubric); if (keys.length) ev.push({ dimension: 'writing', score: keys.filter(k => a.rubric[k]).length / keys.length }); }
+    if (a.rubric) {
+      const keys = Object.keys(a.rubric);
+      if (keys.length) {
+        const rub = keys.filter(k => a.rubric[k]).length / keys.length;
+        // keyword coverage (ICAI keywords the student actually used) is averaged in when the chapter has a source keyword list
+        ev.push({ dimension: 'writing', score: a.keywordCoverage != null ? (rub + a.keywordCoverage) / 2 : rub });
+      }
+    }
     const sp = mastery.speedScore({ timeSec: rec.timeSec, suggestedMin: rec.suggestedMin, correctness: ratio });
     if (sp != null && a.kind !== 'recall') ev.push({ dimension: 'speed', score: sp });
   }
@@ -156,6 +164,18 @@ export function startHeartbeat() {
   }, TICK * 1000);
 }
 export const sessions = () => db.getAll('sessions');
+
+// Focus sessions (explicit, timed study blocks). Persisted so a reload does not lose a running session.
+export async function getFocus() { return (await db.get('settings', 'x:focusActive'))?.value || null; }
+export async function startFocus(minutes, label) { const f = { start: Date.now(), minutes, label: label || null, paper: ctxPaper }; await db.put('settings', { key: 'x:focusActive', value: f }); emit('timer', {}); return f; }
+export async function endFocus(completed) {
+  const f = await getFocus(); if (!f) return null;
+  const log = (await db.get('settings', 'x:focusLog'))?.value || [];
+  const actual = Math.min(f.minutes, Math.round((Date.now() - f.start) / 60000));
+  const rec = { ...f, end: Date.now(), actualMin: actual, completed: !!completed, date: dateKey(f.start) };
+  log.push(rec); await db.put('settings', { key: 'x:focusLog', value: log.slice(-500) }); await db.del('settings', 'x:focusActive'); emit('timer', {}); return rec;
+}
+export async function focusLog() { return (await db.get('settings', 'x:focusLog'))?.value || []; }
 export const sessionOn = (d) => db.get('sessions', d);
 
 // ───────── quizzes / exams persistence ─────────

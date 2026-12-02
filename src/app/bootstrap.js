@@ -36,7 +36,7 @@ function shell() {
     if (m.section !== lastSection) { nav.appendChild(h('div', { class: 'nav-label' }, m.section)); lastSection = m.section; }
     nav.appendChild(h('a', { href: '#' + m.href, title: m.label }, icon(m.icon), h('span', {}, m.label), m.badge ? h('span', { class: 'badge', 'data-badge': m.id, hidden: true }) : null));
   }
-  const timerBtn = h('button', { class: 'btn ghost sm', id: 'timer-btn', title: 'Study timer — counts active study time; click to pause/resume', onclick: () => { user.setTimerPaused(!user.isTimerPaused()); } }, icon('timer'), h('span', { id: 'timer-label' }, '0m today'));
+  const timerBtn = h('button', { class: 'btn ghost sm', id: 'timer-btn', title: 'Study timer — active time today and focus sessions', onclick: () => timerDialog() }, icon('timer'), h('span', { id: 'timer-label' }, '0m today'));
   const app = h('div', { class: 'app' },
     h('aside', { class: 'sidebar', 'aria-label': 'Sidebar' },
       h('a', { class: 'brand', href: '#/dashboard' }, h('div', { class: 'brand-mark' }, 'CA'), h('div', {}, h('div', { class: 'brand-name' }, 'CA MASTERY'), h('div', { class: 'brand-sub' }, 'Intermediate · January 2027'))),
@@ -56,8 +56,12 @@ function shell() {
     h('nav', { class: 'bottom-nav', 'aria-label': 'Quick navigation' }, MODULES.filter(m => m.mobile).map(m => h('a', { href: '#' + m.href }, icon(m.icon), h('span', {}, m.short || m.label)))));
   document.body.replaceChildren(h('a', { class: 'skip-link', href: '#main' }, 'Skip to content'), app);
   refreshIcons(document.body);
-  const updTimer = async () => { const s = await user.sessionOn(today()); const min = Math.round((s?.seconds || 0) / 60); $('#timer-label').textContent = (user.isTimerPaused() ? 'Paused · ' : '') + (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m today` : `${min}m today`); timerBtn.classList.toggle('on', !user.isTimerPaused()); };
-  on('tick', updTimer); on('timer', updTimer); updTimer();
+  const updTimer = async () => {
+    const f = await user.getFocus();
+    if (f) { const left = f.start + f.minutes * 60000 - Date.now(); if (left <= 0) { await user.endFocus(true); toast(`Focus session complete — ${f.minutes} minutes. Take a short break.`, 'ok', 7000); return; } const m = Math.floor(left / 60000), s2 = Math.floor((left % 60000) / 1000); $('#timer-label').textContent = `Focus ${m}:${String(s2).padStart(2, '0')}`; timerBtn.classList.add('on'); return; }
+    const s = await user.sessionOn(today()); const min = Math.round((s?.seconds || 0) / 60); $('#timer-label').textContent = (user.isTimerPaused() ? 'Paused · ' : '') + (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m today` : `${min}m today`); timerBtn.classList.toggle('on', !user.isTimerPaused());
+  };
+  on('tick', updTimer); on('timer', updTimer); updTimer(); setInterval(async () => { if (await user.getFocus()) updTimer(); }, 1000);
   window.addEventListener('online', () => { $('#net-status').textContent = 'Online'; }); window.addEventListener('offline', () => { $('#net-status').textContent = 'Offline'; toast('You are offline — CA MASTERY keeps working from local data.', 'info'); });
   updateBadges(); on('revision', updateBadges); on('mistake', updateBadges);
 }
@@ -114,6 +118,20 @@ export async function openPalette(initial = '') {
     else if (e.key === 'Enter') { e.preventDefault(); if (items[sel]) go(items[sel]); else if (input.value.trim()) { close(); router.navigate('/search?q=' + encodeURIComponent(input.value.trim())); } }
   });
   setTimeout(() => input.focus(), 30); run();
+}
+
+async function timerDialog() {
+  const [s, f, log] = await Promise.all([user.sessionOn(today()), user.getFocus(), user.focusLog()]);
+  const todays = log.filter(x => x.date === today());
+  modal((close) => h('div', {}, h('h2', {}, 'Study timer'),
+    h('p', { class: 'small muted' }, `Active study time today: ${Math.round((s?.seconds || 0) / 60)} min. It counts only while this tab is visible and you interacted in the last 2 minutes.`),
+    h('div', { class: 'row mt-1' }, btn(user.isTimerPaused() ? 'Resume tracking' : 'Pause tracking', { icon: user.isTimerPaused() ? 'play' : 'pause', cls: 'sm', onClick: () => { user.setTimerPaused(!user.isTimerPaused()); close(); } })),
+    h('div', { class: 'divider' }),
+    h('b', {}, 'Focus session'),
+    f ? h('div', { class: 'stack mt-1' }, h('p', { class: 'small' }, `Running: ${f.minutes}-minute session started ${new Date(f.start).toLocaleTimeString()}.`), h('div', { class: 'row' }, btn('End session now', { icon: 'square', cls: 'sm danger', onClick: async () => { const r = await user.endFocus(false); toast(`Session ended after ${r.actualMin} min`, 'info'); close(); } })))
+      : h('div', { class: 'row mt-1' }, [25, 50, 90].map(m => btn(`${m} min`, { icon: 'play', cls: 'sm', onClick: async () => { await user.startFocus(m); toast(`${m}-minute focus session started`, 'ok'); close(); } }))),
+    h('p', { class: 'small muted mt-1' }, `Today: ${todays.filter(x => x.completed).length} completed, ${todays.filter(x => !x.completed).length} ended early · total ${todays.reduce((a, x) => a + x.actualMin, 0)} focused minutes.`),
+    h('div', { class: 'foot' }, btn('Close', { cls: 'primary', onClick: () => close() }))), { label: 'Study timer' });
 }
 
 export function shortcutsHelp() {
